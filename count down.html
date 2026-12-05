@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;margin:0!important;padding:0!important}
+body{font-family:'Be Vietnam Pro',sans-serif;color:#14284b;font-size:14px}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;margin:0;padding:0;background:#e8f0fd}
+.card{background:#fff;border:1px solid #e1e9f6;border-radius:16px;padding:18px;min-width:0;display:flex;flex-direction:column}
+.head{display:flex;gap:10px;align-items:center;font-weight:700;height:44px}
+.head span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:22px;overflow-wrap:anywhere}
+.icon{width:42px;height:42px;border-radius:50%;background:#e8f0fd;display:grid;place-items:center;font-size:21px;flex:none}
+.num{text-align:center;margin:8px 0 2px;height:62px;white-space:nowrap}
+.num b{font-size:52px;font-weight:800;line-height:60px}
+.clock{text-align:center;color:#d92d3a;font-weight:700;font-variant-numeric:tabular-nums;height:20px;white-space:nowrap;overflow:hidden}
+.bar{height:7px;background:#e3e9f4;border-radius:9px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f6fed,#14284b)}
+.date{text-align:center;color:#66748f;font-size:12px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){#cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<section id="cards"></section>
+
+<script>
+// ===== CẤU HÌNH: sửa ngày thi tại đây =====
+const START = '2026-09-05T00:00:00+07:00';
+const EXAMS = [
+  {id:'thpt', icon:'🎓', name:'Kỳ thi tốt nghiệp THPT 2027', short:'THPT 2027',
+   at:'2027-06-11T07:30:00+07:00', end:'2027-06-12', note:'Dự kiến'},
+  {id:'vact', icon:'📊', name:'Đánh giá năng lực V-ACT đợt 1', short:'V-ACT đợt 1',
+   at:'2027-03-28T07:30:00+07:00', end:'2027-03-28', note:'Lịch công bố'}
+];
+const KEY = 'studyverse_goals_v1';   // phải giống Khối 2
+const RANK = {cao:0, tb:1, thap:2};
+
+const $ = id => document.getElementById(id);
+const today = () => new Date(Date.now() + 7*3600000).toISOString().slice(0,10);
+const p = n => String(n).padStart(2,'0');
+const vn = d => d.split('-').reverse().join('/');
+const set = (id, text) => { if($(id).textContent !== String(text)) $(id).textContent = text; };
+
+const card = (id, icon, name) => `
+  <div class="card">
+    <div class="head"><span class="icon">${icon}</span><span id="${id}n">${name}</span></div>
+    <div class="num"><b id="${id}d"></b> <span id="${id}l"></span></div>
+    <div class="clock" id="${id}c"></div>
+    <div class="bar"><i id="${id}p"></i></div>
+    <div class="date" id="${id}f"></div>
+  </div>`;
+
+$('cards').innerHTML = EXAMS.map(e => card(e.id, e.icon, e.name)).join('') + card('goal', '🎯', 'Mục tiêu cá nhân');
+
+function paint(id, big, label, clock, start, target, footer){
+  set(id+'d', big); set(id+'l', label); set(id+'c', clock); set(id+'f', footer);
+  const percent = target > start ? (Date.now()-start)/(target-start)*100 : 0;
+  $(id+'p').style.width = Math.min(100, Math.max(0, percent)) + '%';
+  $(id+'f').title = footer;
+}
+const timeText = s => `${p(Math.floor(s%86400/3600))} giờ ${p(Math.floor(s%3600/60))} phút ${p(s%60)} giây`;
+
+function showExams(){
+  EXAMS.forEach(e => {
+    const target = Date.parse(e.at), s = Math.floor((target - Date.now())/1000);
+    const footer = `📅 ${e.note}: ${vn(e.at.slice(0,10))}, 07:30`;
+    if(s > 0) paint(e.id, Math.floor(s/86400), 'ngày còn lại', timeText(s), Date.parse(START), target, footer);
+    else {
+      const running = today() <= e.end;
+      paint(e.id, running ? '💪' : '✓', running ? 'Đang trong kỳ thi' : 'Đã diễn ra', '', Date.parse(START), target, footer);
+    }
+  });
+}
+
+function readGoals(){
+  return (JSON.parse(localStorage.getItem(KEY)) || [])
+    .filter(x => x && !x.xong && x.viec && /^\d{4}-\d{2}-\d{2}$/.test(x.han));
+}
+
+function showGoal(){
+  let list;
+  try { list = readGoals(); }
+  catch(e){
+    set('goaln', 'Mục tiêu cá nhân');
+    paint('goal', '!', 'Lỗi dữ liệu', '', 0, 0, 'Không đọc được dữ liệu mục tiêu');
+    return;
+  }
+  const t = today();
+  list.sort((a,b) => ((a.han < t) - (b.han < t)) || a.han.localeCompare(b.han) || RANK[a.uutien] - RANK[b.uutien]);
+  const g = list[0];
+  if(!g){
+    set('goaln', 'Mục tiêu cá nhân');
+    $('goaln').title = '';
+    paint('goal', '--', 'ngày còn lại', '-- giờ -- phút -- giây', 0, 0, '✨ Tạo mục tiêu để bắt đầu đếm ngược');
+    return;
+  }
+  const exam = EXAMS.find(e => e.id === g.kythi);
+  const examName = exam ? exam.short : (g.tenthi || 'Mục tiêu riêng');
+  const target = Date.parse(g.han + 'T23:59:59+07:00');
+  const s = Math.floor((target - Date.now())/1000);
+  const footer = `📅 Hạn: ${vn(g.han)} · ${examName}`;
+  set('goaln', g.viec);
+  $('goaln').title = g.viec;
+  if(s > 0) paint('goal', Math.floor(s/86400), 'ngày còn lại', timeText(s), Number(g.tao) || Date.parse(START), target, footer);
+  else {
+    const late = Math.round((Date.parse(t) - Date.parse(g.han))/86400000);
+    paint('goal', late, 'ngày quá hạn', 'Hoàn thành hoặc dời hạn nhé!', 0, 1, footer);
+  }
+}
+
+function tick(){ showExams(); showGoal(); }
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>
